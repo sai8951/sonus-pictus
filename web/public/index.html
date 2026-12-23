@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" data-i18n-content="description" content="動画や音声をブラウザ内で解析し、音の特徴から一枚の絵をつくります。">
+  <meta name="color-scheme" content="light">
+  <title data-i18n="title">Sonus Pictus — 音を、描く</title>
+  <link rel="icon" href="./assets/sonus-pictus-favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css?v=2">
+  <script defer src="./i18n.js"></script>
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="wordmark" href="./" data-i18n-label="home" aria-label="Sonus Pictus — サンプルに戻る">Sonus P<span>i</span>ctus</a>
+      <div class="header-actions">
+        <p class="privacy"><span class="privacy-dot" aria-hidden="true"></span><span data-i18n="deviceOnly">ファイルは端末内で処理</span></p>
+        <div class="language-switch" role="group" aria-label="表示言語" data-i18n-label="language">
+          <button type="button" data-language="ja" lang="ja" aria-label="日本語" aria-pressed="true">日</button>
+          <button type="button" data-language="en" lang="en" aria-label="English" aria-pressed="false">En</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell studio">
+    <h1 id="title" class="studio-title" data-i18n="heading">音を、描く</h1>
+    <section class="intro" aria-labelledby="title">
+      <p class="lede" data-i18n="introduction">さまざまな音を、色と筆跡で表現します。</p>
+
+      <div id="drop-zone" class="drop-zone">
+        <div class="input-actions">
+          <label id="choose" class="button choose" for="recording" aria-disabled="false">
+            <input id="recording" class="file-input" type="file" accept=".mp4,.mov,.m4v,.webm,.mkv,.3gp,.wav,.mp3,.m4a,.flac,.ogg" aria-describedby="duration-guide input-hint local-file-note">
+            <span class="plus" aria-hidden="true">+</span> <span data-i18n="pickRecording">動画・音声を選ぶ</span>
+          </label>
+          <button id="record-mic" class="button record-mic" type="button" aria-describedby="duration-guide mic-privacy-note local-file-note">
+            <span class="record-dot" aria-hidden="true"></span>
+            <span class="mic-labels">
+              <span id="mic-label" data-i18n="startMic">マイクに音を聴かせる</span>
+              <span aria-hidden="true" data-i18n="startMic"></span>
+              <span aria-hidden="true" data-i18n="stopMic"></span>
+            </span>
+          </button>
+        </div>
+        <time id="mic-time" class="mic-time" datetime="PT0S" hidden>0:00</time>
+        <p id="mic-privacy-note" class="mic-privacy-note" data-i18n="micPrivacy">音声は端末内で処理し、作品ができたら破棄します。
+保存やシェアに音声は含まれません。</p>
+        <div id="duration-guide" class="duration-guide">
+          <strong data-i18n="durationLabel">音声の長さの目安</strong>
+          <dl>
+            <div><dt data-i18n="briefVoice">短い音</dt><dd data-i18n="briefTime">0.1秒から</dd></div>
+            <div><dt data-i18n="oneSong">おすすめ</dt><dd data-i18n="songTime">約5分</dd></div>
+            <div><dt data-i18n="longVoice">長めの音声</dt><dd data-i18n="longTime">15分程度</dd></div>
+          </dl>
+          <p data-i18n="durationNote">短い音の検出は音質に
+長時間の処理は端末の性能に左右されます。</p>
+        </div>
+        <p id="input-hint" class="input-hint"><strong data-i18n="formatsLabel">対応形式:</strong> <span data-i18n="formats">MP4、MOV、M4V、WebM、MKV、
+3GP、WAV、MP3、M4A、FLAC、OGG</span></p>
+        <p class="drop-hint" data-i18n="dropRecording">ここにドラッグ＆ドロップ</p>
+        <p id="local-file-note" class="local-file-note"><strong data-i18n="noUpload">アップロードなし</strong>
+          <span class="local-file-copy">
+            <span data-i18n="privacyNote">動画や音声はお使いのパソコンやスマホの中だけで使います。</span><br>
+            <span data-i18n="audioOnly">動画は音声トラックのみを使います。</span>
+          </span>
+        </p>
+      </div>
+      <div id="feedback" class="feedback" role="status" aria-live="polite" hidden>
+        <span id="busy-indicator" class="spinner" aria-hidden="true" hidden></span>
+        <p id="status"></p>
+      </div>
+      <details class="recording-guide">
+        <summary id="recording-guide-title" data-i18n="recordingGuide">スマホで録った音声も使えます</summary>
+        <dl>
+          <div>
+            <dt data-i18n="iphone">iPhoneのボイスメモ</dt>
+            <dd data-i18n="iphoneSave">録音の「…」から「共有」→「“ファイル”に保存」を選びます。「このiPhone内」などを選んで「保存」を押します。</dd>
+          </div>
+          <div>
+            <dt data-i18n="android">Androidの録音アプリ</dt>
+            <dd data-i18n="androidSave">録音アプリの「保存」や「共有」から、録音を音声ファイルとしてスマホに保存します。Pixelでは録音を長押しして「共有」→「ファイル」→「音声」を選びます。</dd>
+          </div>
+        </dl>
+        <p><span data-i18n="guideBefore">保存したら、このページの</span><strong data-i18n="guideButton">「動画・音声を選ぶ」</strong><span data-i18n="guideAfter">を押して、保存した録音ファイルを選びます。</span></p>
+      </details>
+      <p class="input-note"><a class="credits" href="./libraries.html" data-i18n="libraries">使用ライブラリ</a></p>
+      <noscript><p>作品を生成するには、ブラウザのJavaScriptを有効にしてください。</p></noscript>
+    </section>
+
+    <figure class="gallery" aria-labelledby="gallery-title">
+      <div class="gallery-heading">
+        <h2 id="gallery-title" data-i18n="sample">サンプル作品</h2>
+        <p class="save-hint" hidden><span data-i18n="clickHint">作品をクリックして原寸保存</span><span data-i18n="galleryTouchHint">作品を長押しして原寸保存</span></p>
+      </div>
+      <div class="art-frame">
+        <img id="art" width="1600" height="900" data-i18n-alt="sampleAlt" alt="Silence">
+      </div>
+      <figcaption>
+        <div class="art-caption">
+          <div class="caption-text">
+            <p id="sample-title" class="art-title" lang="en">Silence</p>
+            <a id="sample-source" class="caption-detail sample-source" href="./assets/silence.wav" data-i18n="sampleArtist" aria-pressed="false">サンプル音源（無音・1秒）</a>
+            <label id="filename" class="art-title filename" hidden>
+              <span class="title-stem">
+                <input id="art-title" type="text" maxlength="251" size="1" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-label="作品名を編集（拡張子を除く）" data-i18n-label="editTitle">
+              </span>
+              <span class="extension" aria-hidden="true">.png</span>
+              <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+                <path d="m4 16-1 5 5-1L21 7a2 2 0 0 0 0-3l-1-1a2 2 0 0 0-3 0L4 16Z M15 5l4 4 M4 16l4 4"/>
+              </svg>
+            </label>
+            <p id="art-details" class="caption-detail" hidden>1600 × 900 (px)</p>
+          </div>
+          <button id="share" aria-haspopup="dialog" aria-controls="share-dialog" type="button" class="button save" hidden>
+            <span data-i18n="saveShare">保存 / シェア</span>
+            <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 15V2m-5 5 5-5 5 5M6 10H3v11h18V10h-3"/>
+            </svg>
+          </button>
+        </div>
+        <section class="site-share" aria-labelledby="site-heading">
+          <h3 id="site-heading" data-i18n="introduce">Sonus Pictusを紹介</h3>
+          <div class="site-links">
+            <a id="site-x" target="_blank" rel="noopener noreferrer">X</a>
+            <a id="site-facebook" target="_blank" rel="noopener noreferrer">Facebook</a>
+            <a id="site-line" target="_blank" rel="noopener noreferrer">LINE</a>
+            <button id="copy-site" type="button">
+              <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+                <rect x="8" y="8" width="13" height="13" rx="2"/><path d="M5 16a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2"/>
+              </svg>
+              <span data-i18n="copySite">URLをコピー</span>
+            </button>
+          </div>
+          <input id="site-url" type="text" readonly aria-label="Sonus Pictus URL" hidden>
+          <p id="site-status" role="status"></p>
+        </section>
+      </figcaption>
+    </figure>
+  </main>
+  <footer class="site-footer shell">
+    <p lang="en">Sonus Pictus — sound made visible.</p>
+    <p lang="en">Play also: <em><a href="https://sai8951.github.io/vox-picta/" target="_blank" rel="noopener noreferrer">Vox Picta</a></em></p>
+    <p>© 2026 <span data-i18n="creatorName">斎藤さい</span> (<a href="https://github.com/sai8951" target="_blank" rel="noopener noreferrer">sai8951</a>)</p>
+  </footer>
+  <dialog id="share-dialog" aria-labelledby="share-heading">
+    <div class="share-header">
+      <h2 id="share-heading" tabindex="-1" autofocus data-i18n="saveShare">保存 / シェア</h2>
+      <button id="close-share" type="button" aria-label="閉じる" data-i18n-label="closeShare">×</button>
+    </div>
+    <img id="share-preview" alt="作品名入りのシェア用PNG" data-i18n-alt="sharePreview" hidden>
+    <p id="preview-status" role="status"></p>
+    <p class="save-hint"><span data-i18n="clickHint">作品をクリックして原寸保存</span><span data-i18n="touchHint">作品を長押しして原寸保存</span></p>
+    <div class="share-actions">
+      <button id="copy-link" type="button" class="button save" data-i18n="copyLink">投稿文をコピー</button>
+      <a id="share-x" class="button save" target="_blank" rel="noopener noreferrer" data-i18n="shareX">Xでシェア</a>
+      <button type="button" class="button save" id="share-image" data-i18n-label="shareImage" aria-label="画像を共有" disabled>
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 15V2m-5 5 5-5 5 5M6 10H3v11h18V10h-3"/>
+        </svg>
+      </button>
+    </div>
+    <textarea id="copy-manual" rows="3" readonly aria-label="投稿文" data-i18n-label="copyLink" hidden></textarea>
+    <p id="copy-status" role="status"></p>
+    <p data-i18n="attachHint">保存した作品を投稿に添付してください。</p>
+    <p id="share-status" role="status"></p>
+  </dialog>
+</body>
+</html>

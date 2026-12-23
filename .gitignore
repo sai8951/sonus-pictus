@@ -1,0 +1,6 @@
+.DS_Store
+AGENTS.md
+build/
+__pycache__/
+node_modules/
+/experiments/

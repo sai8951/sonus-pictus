@@ -1,3 +1,46 @@
 # Sonus Pictus
-Transforming sound into paintings through deterministic acoustic analysis and painterly mappings.
-Started at 23 December 2026
+
+楽器、環境音、生活音、動物の声など、音源の種類や数を問わず音を絵画的な表現に変換することを目指すWebアプリです。
+
+## Phase 0 — Acoustic Exploration
+
+入力音声を聴きながら Sonivestigia Omnia の9出力を観察するための実験環境です。独立評価用データは使いません。絵画生成・マッピングは未実装です。公開・デプロイは行っていません。
+
+### ローカルで使う
+
+リポジトリ直下で次を実行し、[localhost](http://127.0.0.1:8146/) を開きます。マイクとWorkerには localhost または HTTPS を使用してください。
+
+```sh
+python3 -m http.server 8146 --bind 127.0.0.1 --directory web
+```
+
+1. 右上の「日 / En」で表示言語を選びます。初回は同梱のPyodideとNumPyを展開します。
+2. 動画・音声を選択またはドロップするか、「マイクに音を聴かせる」でマイクの利用を許可し、「停止して結果を見る」を押します。ファイルはブラウザの音声デコーダーが対応する形式に限ります。比較には標準的なPCM WAVを推奨します。
+3. ▶で解析したモノラル音声を再生します。グラフをクリックするとその時刻に移動します。上のスライダーは再生位置、下は表示範囲です。＋と−で拡大縮小、「全体」で戻ります。
+4. 初回はファイルをBatch、マイクをStreamで解析します。マイク入力中も逐次処理し、停止後に全グラフを描画します。「解析条件・性能」から同じPCMを再解析できます。表示値の読み方と測定限界は[実験記録](docs/phase0.md)にまとめています。
+
+音声はブラウザのメモリ内で処理し、アップロードや永続保存はしません。再読み込みで作業内容は消えます。長時間入力は端末のメモリに注意してください。
+
+### 構成
+
+`web/` が相対パスのみで動作する静的サイト一式です。マイク入力は capture.js、解析は worker.js、実験用グラフと計測表示は plots.js と metrics.js に分けています。暫定色は style.css の :root と帯域パレットで管理します。外部リポジトリやCDNへの実行時依存はありません。
+
+[Sonivestigia af952fc](https://github.com/sai8951/sonivestigia/tree/af952fc12b83cbbe7dc5d7083de4610778de959d) のソースから作成したwheelを使用します。公開版0.1.0とは内容が異なります。MITライセンスはwheel内、Pyodideのライセンスは web/runtime/LICENSE、NumPyのライセンスは同梱wheel内にあります。
+
+### 公開版の作品名・シェアを試す
+
+[公開版UI](http://127.0.0.1:8146/public/) は Vox Picta の画面とシェアダイアログを移植したものです。実験画面とは別に web/public/ に置き、同梱の Omnia Worker を共用します。初期サンプルは1秒の無音と無音PNGです。動画・音声ファイルやマイク入力を端末内で解析します。通常音の絵画生成は未実装です。
+
+[保存・シェアのプレビュー](http://127.0.0.1:8146/public/?preview=share) では無音時の作品名をすぐに編集できます。投稿文のコピー、Xの投稿画面、対応ブラウザの共有メニューを利用できます。公開先は暫定で `web/public/share.js` の SITE_URL に設定しています。
+
+```text
+『音が聴こえない』
+https://sai8951.github.io/sonus-pictus/
+#SonusPictus Play now!
+```
+
+画像をクリックすると原寸PNGを保存します。スマホでは画像を長押しし、ブラウザの保存メニューを使います。「保存 / シェア」で開く別のPNGには、元画像の下の白帯に作品名と Sonus Pictus のURLが入ります。画像共有は対応端末のみです。
+
+実験画面でも解析用モノラルPCMが全サンプルでゼロの場合は白地の1600×900 PNGを表示します。日本語は「音が聴こえない」、英語は「No sound detected.」。極小の音は無音扱いにしません。逆相のチャンネルが完全に相殺すると無音になる場合があります。
+
+公開版では web/public/app.js の showImage が完成したPNGを表示し、web/public/share.js が投稿文と白帯付き画像を用意します。Xへの画像添付は手動です。Phase 0のグラフや入力音声は共有対象に含めません。

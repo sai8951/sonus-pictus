@@ -1,0 +1,44 @@
+<!doctype html><html lang="ja"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title data-t="Sonus Pictus — 音を、描く|Sonus Pictus — Paint with sound">Sonus Pictus — 音を、描く</title>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="./style.css?v=gallery4">
+<header><nav><a href="./">Sonus P<i>i</i>ctus</a><small data-t="端末内で処理|Processed locally"></small><button id="ja">日</button><button id="en">En</button></nav></header>
+<main>
+<h1 data-t="音を、描く|Paint with sound"></h1>
+<aside>
+<p data-t="波形とグラフで、音の変化をたどります。|Explore how sound changes through waveforms and graphs."></p>
+<section id="drop">
+<input hidden type="file" id="file" accept="audio/*,video/*,.mkv,.mov">
+<button disabled id="pick" class="primary" data-t="＋　動画・音声を選ぶ|＋　Choose video or audio"></button>
+<button disabled id="mic" data-t="●　マイクに音を聴かせる|●　Let the mic listen"></button>
+<p data-t="またはここにドラッグ＆ドロップ|Or drop a file here"></p>
+<small data-t="音声は解析・再生のため、この端末のメモリに一時保持します。サーバーへの送信やファイルへの保存はしません。|Audio stays temporarily in memory on this device for analysis and playback. It is never uploaded or saved to a file."></small>
+</section>
+<p id="status" role="status"></p>
+<div id="result"></div>
+<div id="info" hidden>
+<h3 id="name"></h3><pre id="input"></pre>
+<p data-t="解析・再生は全チャンネルの算術平均（Float32）。Hz はデコード後またはマイク入力時の値。|Analysis and playback use the arithmetic mean of channels (Float32). Hz refers to decoded or capture PCM."></p>
+<details open><summary data-t="解析条件・性能|Analysis & timing"></summary>
+<p>Sonivestigia Omnia · <a href="https://github.com/sai8951/sonivestigia/tree/af952fc12b83cbbe7dc5d7083de4610778de959d" title="af952fc12b83cbbe7dc5d7083de4610778de959d">af952fc</a><br>outputs=None · 22,050 Hz<br>Hann 1024 / 512 · hop 256 · zero padding</p>
+<button id="batch">Batch</button> <button id="stream">Stream · 4096</button>
+<pre id="metrics"></pre>
+<small data-t="処理時間はWorker内の呼び出し合計。RTFは処理秒数÷音声秒数。初回は最初の出力まで。ファイルは待機なし。メモリはWasm確保量。|Work sums worker calls. RTF = work / audio duration. First measures time to first output. Files run unpaced. Memory is Wasm capacity."></small>
+</details></div></aside>
+<article>
+<strong>PHASE 0　 /　 ACOUSTIC EXPLORATION</strong>
+<div id="controls" hidden>
+<div class="bar"><button id="play">▶</button><output id="clock"></output><button id="minus">−</button><button id="plus">＋</button><button id="all" data-t="全体|Fit"></button></div>
+<input id="seek" type="range" step="any" aria-label="Playback">
+<label><span data-t="表示範囲|View"></span> <output id="range"></output><input id="pan" type="range" step="any" aria-label="Pan"></label>
+</div>
+<div id="plots"></div>
+<p data-t="クリックで移動。縦軸は項目ごとの全区間の最大値に合わせ、波形は正負対称。密な区間は画素ごとの最小〜最大を表示。NaN は欠測。帯域は下記の順です。連続値は最寄りのフレーム、検出は範囲内の先頭4件まで表示。|Click to seek. Each axis spans zero to the maximum over the full input, symmetric for PCM. Dense pixels show min–max. NaN is missing. Bands follow the legend order. Readouts use the nearest frame and list up to four visible attacks."></p>
+<p id="bands"></p>
+</article></main>
+<footer>
+  <p lang="en">Sonus Pictus — sound made visible.</p>
+  <p lang="en">Play also: <em><a href="https://sai8951.github.io/vox-picta/" target="_blank" rel="noopener noreferrer">Vox Picta</a></em></p>
+  <p>© 2026 <span data-t="斎藤さい|Saitou Sai"></span> (<a href="https://github.com/sai8951" target="_blank" rel="noopener noreferrer">sai8951</a>)</p>
+</footer>
+<script type="module" src="./main.js?v=studio1"></script></html>
