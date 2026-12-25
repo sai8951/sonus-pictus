@@ -60,11 +60,11 @@ async function run(engine) {
       await page.waitForSelector('#recording:enabled',{state:'attached'})
       assert.match(await page.innerText('#status'),/Analysis complete|silent/)
     }
-    await page.goto(base+'public/libraries.html')
+    await page.goto(base+'libraries.html')
     await page.click('[data-i18n=backToStudio]')
     await page.waitForSelector('#sample-title')
     const touch = await browser.newPage({locale:'ja-JP', hasTouch:true, isMobile:true, viewport:{width:375,height:812}})
-    await touch.goto(base+'public/?preview=share')
+    await touch.goto(base+'?preview=share')
     await touch.waitForSelector('[data-i18n=galleryTouchHint]')
     await touch.tap('#share')
     await touch.waitForSelector('[data-i18n=touchHint]')

@@ -1,46 +1,142 @@
 # Sonus Pictus
 
-楽器、環境音、生活音、動物の声など、音源の種類や数を問わず音を絵画的な表現に変換することを目指すWebアプリです。
+**Paint with sound.**
 
-## Phase 0 — Acoustic Exploration
+Sonus Pictus is an experimental web application that aims to transform sound into painterly visual expressions, regardless of the type or number of sound sources.
 
-入力音声を聴きながら Sonivestigia Omnia の9出力を観察するための実験環境です。独立評価用データは使いません。絵画生成・マッピングは未実装です。公開・デプロイは行っていません。
+While [Vox Picta](https://github.com/sai8951/vox-picta) focuses on the human voice, Sonus Pictus explores a broader acoustic world, including musical instruments, environmental sounds, everyday noises, animal vocalizations, and overlapping sound sources.
 
-### ローカルで使う
+## Status
 
-リポジトリ直下で次を実行し、[localhost](http://127.0.0.1:8146/) を開きます。マイクとWorkerには localhost または HTTPS を使用してください。
+**Early development — not yet released.**
+
+The browser-based interface and acoustic analysis pipeline are implemented. Artistic mapping and painting generation for non-silent audio are still under development.
+
+## Design Principles
+
+- Sound as the source of artistic expression
+- No restriction on the type or number of sound sources
+- Client-side audio processing
+- No audio uploads or persistent audio storage
+- No runtime dependencies on external repositories or CDNs
+- A consistent visual and interaction design shared with Vox Picta
+
+## Current Features
+
+- Audio and video file input
+- Microphone input
+- Acoustic analysis powered by Sonivestigia Omnia
+- Japanese and English interfaces
+- Artwork title editing
+- Original PNG download
+- Shareable PNG generation with an artwork title and project URL
+- Social sharing and copyable post text
+- Desktop and mobile browser support
+
+Artwork generation is currently implemented only for silence.
+
+## Acoustic Analysis
+
+Sonus Pictus uses [Sonivestigia](https://github.com/sai8951/sonivestigia), a Python library for acoustic analysis.
+
+Its Omnia module extracts acoustic features from arbitrary sound sources without requiring a single dominant pitch.
+
+Sonus Pictus bundles the official [Sonivestigia 0.2.0 release](https://pypi.org/project/sonivestigia/0.2.0/). The wheel is verified against its published SHA-256 digest before use, and its integrity is checked again by the browser worker at initialization.
+
+Python execution takes place entirely within the browser using Pyodide and NumPy.
+
+## Silence
+
+Silence is treated as a distinct artistic state.
+
+When every sample of the analyzed mono PCM signal is exactly zero, Sonus Pictus generates a blank 1600 × 900 PNG.
+
+The default artwork titles are:
+
+- English: No sound detected.
+- Japanese: 音が聴こえない
+
+Low-amplitude sounds are not automatically classified as silence. Complete cancellation between audio channels during mono conversion may result in silence.
+
+## Privacy
+
+Audio is processed locally in the browser and temporarily held in memory.
+
+No audio is uploaded to a server or persistently stored by the application. Reloading the page clears the current session.
+
+Saved and shared artwork contains no input audio.
+
+Long recordings may require substantial device memory.
+
+## Local Development
+
+From the repository root, run:
 
 ```sh
 python3 -m http.server 8146 --bind 127.0.0.1 --directory web
 ```
 
-1. 右上の「日 / En」で表示言語を選びます。初回は同梱のPyodideとNumPyを展開します。
-2. 動画・音声を選択またはドロップするか、「マイクに音を聴かせる」でマイクの利用を許可し、「停止して結果を見る」を押します。ファイルはブラウザの音声デコーダーが対応する形式に限ります。比較には標準的なPCM WAVを推奨します。
-3. ▶で解析したモノラル音声を再生します。グラフをクリックするとその時刻に移動します。上のスライダーは再生位置、下は表示範囲です。＋と−で拡大縮小、「全体」で戻ります。
-4. 初回はファイルをBatch、マイクをStreamで解析します。マイク入力中も逐次処理し、停止後に全グラフを描画します。「解析条件・性能」から同じPCMを再解析できます。表示値の読み方と測定限界は[実験記録](docs/phase0.md)にまとめています。
+Open [http://127.0.0.1:8146/](http://127.0.0.1:8146/).
 
-音声はブラウザのメモリ内で処理し、アップロードや永続保存はしません。再読み込みで作業内容は消えます。長時間入力は端末のメモリに注意してください。
+Microphone access requires localhost or HTTPS.
 
-### 構成
+Supported audio and video formats depend on the browser's audio decoder. Standard PCM WAV is recommended for reproducible testing.
 
-`web/` が相対パスのみで動作する静的サイト一式です。マイク入力は capture.js、解析は worker.js、実験用グラフと計測表示は plots.js と metrics.js に分けています。暫定色は style.css の :root と帯域パレットで管理します。外部リポジトリやCDNへの実行時依存はありません。
+### Sharing Preview
 
-[Sonivestigia af952fc](https://github.com/sai8951/sonivestigia/tree/af952fc12b83cbbe7dc5d7083de4610778de959d) のソースから作成したwheelを使用します。公開版0.1.0とは内容が異なります。MITライセンスはwheel内、Pyodideのライセンスは web/runtime/LICENSE、NumPyのライセンスは同梱wheel内にあります。
+The artwork saving and sharing interface can be inspected without recording audio:
 
-### 公開版の作品名・シェアを試す
+[http://127.0.0.1:8146/?preview=share](http://127.0.0.1:8146/?preview=share)
 
-[公開版UI](http://127.0.0.1:8146/public/) は Vox Picta の画面とシェアダイアログを移植したものです。実験画面とは別に web/public/ に置き、同梱の Omnia Worker を共用します。初期サンプルは1秒の無音と無音PNGです。動画・音声ファイルやマイク入力を端末内で解析します。通常音の絵画生成は未実装です。
+Click the artwork to download the original PNG. On mobile devices, use the browser's image-saving menu by pressing and holding the image.
 
-[保存・シェアのプレビュー](http://127.0.0.1:8146/public/?preview=share) では無音時の作品名をすぐに編集できます。投稿文のコピー、Xの投稿画面、対応ブラウザの共有メニューを利用できます。公開先は暫定で `web/public/share.js` の SITE_URL に設定しています。
+The sharing interface provides a separate PNG with the artwork title and project URL displayed in a white strip below the original image.
 
-```text
-『音が聴こえない』
-https://sai8951.github.io/sonus-pictus/
-#SonusPictus Play now!
-```
+Native image sharing is available on supported devices. Images must be attached manually when posting through the X posting interface.
 
-画像をクリックすると原寸PNGを保存します。スマホでは画像を長押しし、ブラウザの保存メニューを使います。「保存 / シェア」で開く別のPNGには、元画像の下の白帯に作品名と Sonus Pictus のURLが入ります。画像共有は対応端末のみです。
+## Project Structure
 
-実験画面でも解析用モノラルPCMが全サンプルでゼロの場合は白地の1600×900 PNGを表示します。日本語は「音が聴こえない」、英語は「No sound detected.」。極小の音は無音扱いにしません。逆相のチャンネルが完全に相殺すると無音になる場合があります。
+- `web/` — Self-contained browser application
+- `web/assets/` — Sample audio and visual assets
+- `web/runtime/` — Bundled Pyodide and NumPy runtime
+- `web/worker.js` — Acoustic analysis worker
+- `web/engine.js` — Browser-side analysis interface
+- `web/i18n.js` — Japanese and English localization
+- `tests/` — Browser integration tests
+- `docs/` — Historical research and development records
 
-公開版では web/public/app.js の showImage が完成したPNGを表示し、web/public/share.js が投稿文と白帯付き画像を用意します。Xへの画像添付は手動です。Phase 0のグラフや入力音声は共有対象に含めません。
+## Development History
+
+### Phase 0 — Acoustic Exploration
+
+The initial development phase focused on observing and understanding the nine acoustic outputs of Sonivestigia Omnia using real-world recordings.
+
+The exploratory environment included synchronized audio playback, acoustic feature visualization, batch and streaming analysis, and performance measurements.
+
+Independent evaluation data reserved for Sonivestigia was not used during this exploration.
+
+The original research records are retained in this repository:
+
+- [Phase 0](docs/phase0.md)
+- [Recording observations](docs/recordings-01.md)
+- [Sonivestigia handoff](docs/sonivestigia-handoff.md)
+
+The acoustic analysis and visualization interface has since been transferred to [Sonivestigia Analysis](https://github.com/sai8951/sonivestigia-analysis).
+
+Sonus Pictus now focuses on artistic mapping, painting generation, and the artwork experience.
+
+## Related Projects
+
+| Project | Purpose |
+| --- | --- |
+| [Vox Picta](https://github.com/sai8951/vox-picta) | Transforming the human voice into painterly expressions |
+| [Sonivestigia](https://github.com/sai8951/sonivestigia) | Acoustic analysis library |
+| [Sonivestigia Analysis](https://github.com/sai8951/sonivestigia-analysis) | Interactive acoustic analysis and visualization workbench |
+
+## Third-Party Licenses
+
+- Sonivestigia — MIT License, included in the bundled wheel
+- Pyodide — See [license](web/runtime/LICENSE)
+- NumPy — License included in the bundled wheel
+
+Additional information is available on the application's [Libraries page](web/libraries.html).

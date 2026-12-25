@@ -1,7 +1,7 @@
 // Adapt the studio's input lifecycle to the existing Omnia worker.
 // Phase 0 has no painting renderer. Release all analysis data on completion.
 export function begin(rate) {
-  const worker = new Worker(new URL("../worker.js", import.meta.url), {type:"module"});
+  const worker = new Worker(new URL("./worker.js", import.meta.url), {type:"module"});
   let complete, fail;
   const result = new Promise((resolve, reject) => { complete = resolve; fail = reject; });
   let silent = true, length = 0;

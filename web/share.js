@@ -1,179 +1,249 @@
-import {captioned, silenceImage, silenceLabel} from './png.js'
-import {tr} from './language.js'
+const SITE_URL = "https://sai8951.github.io/sonus-pictus/";
+const HASHTAG = "#SonusPictus Play now!";
+const POST = SITE_URL + "\n" + HASHTAG;
 
-const SITE_URL = 'https://sai8951.github.io/sonus-pictus/'
-
-export function postText(title) {
-  const name = title.trim().replace(/[\r\n]+/g, ' ')
-  const quoted = name.startsWith('『') && name.endsWith('』') ? name : '『' + name + '』'
-  return [quoted, SITE_URL, '#SonusPictus Play now!'].join('\n')
+function wrapTitle(ctx, title, width) {
+  const lines = [];
+  let line = "";
+  // Prefer word boundaries, then split oversized tokens at grapheme boundaries.
+  function segments(value, granularity) {
+    if (!Intl.Segmenter) return Array.from(value);
+    const segmenter = new Intl.Segmenter(document.documentElement.lang, { granularity });
+    return Array.from(segmenter.segment(value), part => part.segment);
+  }
+  function append(part) {
+    if (line && ctx.measureText(line + part).width > width) {
+      lines.push(line.trimEnd());
+      line = "";
+    }
+    line += line ? part : part.trimStart();
+  }
+  for (const word of segments(title, "word")) {
+    if (ctx.measureText(word).width > width) {
+      for (const char of segments(word, "grapheme")) append(char);
+    } else append(word);
+  }
+  if (line) lines.push(line);
+  return lines;
 }
 
-function safeTitle(value) {
-  let stem = value.normalize("NFC")
-    .replace(/[\p{Bidi_Control}\u200b\u2060\ufeff]/gu, "")
-    .replace(/[<>:"/\\|?*\p{Cc}\u2028\u2029]/gu, "_")
-    .trim()
-    .replace(/(?:\.png\s*)+$/iu, "")
-    .replace(/^[. ]+/u, "");
-  if (/^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³]) *(?:\.|$)/iu.test(stem)) stem = "_" + stem;
-
-  // Reserve four bytes for the fixed extension without splitting UTF-8 characters.
-  const bytes = new TextEncoder().encode(stem);
-  if (bytes.length > 251) stem = new TextDecoder().decode(bytes.subarray(0, 251), { stream: true });
-  return stem.replace(/[. ]+$/u, "").replace(/(?:\.png\s*)+$/iu, "").trim();
+function captionFilename(title) {
+  const suffix = "_with-caption.png";
+  // Keep the entire suffix within 255 bytes, even for multibyte titles.
+  const bytes = new TextEncoder().encode(title);
+  const stem = new TextDecoder().decode(bytes.subarray(0, 255 - suffix.length), { stream: true });
+  return stem + suffix;
 }
 
-// Without artwork the caller is explicitly displaying the silent-input result.
-export function mountShare(parent, {title = '', png} = {}) {
-  if (png && png.type !== 'image/png') throw new TypeError('Expected image/png')
-  const panel = document.createElement('section')
-  panel.className = 'share gallery'
-  const hint = '<p class="save-hint"><span data-t="作品をクリックして原寸保存|Click to save at full size"></span><span data-t="作品を長押しして原寸保存|Touch and hold to save at full size"></span></p>'
-  panel.innerHTML = `
-    <div class="gallery-heading">
-      <h2 id="gallery-title" data-t="あなたの作品|Your Artwork"></h2>
-      ${hint}
-    </div>
-    <div class="art-frame">
-      <img id="art" style="width:100%;max-width:100%;height:auto" tabindex="0" role="button">
-    </div>
-    <div class="art-caption">
-      <div class="caption-text">
-            <label id="filename" class="art-title filename">
-              <span class="title-stem">
-                <input id="art-title" type="text" maxlength="251" size="1" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-label="作品名を編集（拡張子を除く）" >
-              </span>
-              <span class="extension" aria-hidden="true">.png</span>
-              <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
-                <path d="m4 16-1 5 5-1L21 7a2 2 0 0 0 0-3l-1-1a2 2 0 0 0-3 0L4 16Z M15 5l4 4 M4 16l4 4"/>
-              </svg>
-            </label>
-        <p class="caption-detail"></p>
-      </div>
-      <button class="primary" id="open-share" aria-haspopup="dialog">
-        <span data-t="保存 / シェア|Save / Share"></span>
-            <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 15V2m-5 5 5-5 5 5M6 10H3v11h18V10h-3"/>
-            </svg>
-      </button>
-    </div>
-    <dialog aria-labelledby="share-heading">
-      <div><h2 id="share-heading" data-t="保存 / シェア|Save / Share"></h2>
-      <button id="close" data-t="閉じる|Close"></button></div>
-      <img style="max-width:100%;height:auto" id="preview" role="button" tabindex="0" hidden>
-      ${hint}
-      <label for="post" data-t="投稿文|Post preview"></label>
-      <textarea id="post" rows="3" readonly></textarea>
-      <div>
-        <button class="primary" id="copy" data-t="投稿文をコピー|Copy post"></button>
-        <button id="share" data-t="画像を共有|Share image"></button>
-        <a id="x" target="_blank" rel="noopener noreferrer" data-t="Xでシェア|Share on X"></a>
-      </div>
-      <small data-t="Xには保存した画像を添付してください。|Attach the saved image to your post on X."></small>
-      <p role="status"></p>
-    </dialog>`
-  parent.append(panel)
-  for (const el of panel.querySelectorAll('[data-t]')) el.textContent = tr(el.dataset.t)
-  const get = selector => panel.querySelector(selector)
-  const input = get('#art-title'), post = get('#post'), dialog = get('dialog')
-  const art = get('#art'), preview = get('#preview'), status = get('[role=status]')
-  const original = png && URL.createObjectURL(png)
-  let file, previewURL, generation = 0
-  art.onload = () => { get(".caption-detail").textContent = art.naturalWidth + " × " + art.naturalHeight + " (px)" }
-  const name = () => input.value === input.defaultValue ? input.defaultValue : safeTitle(input.value) || input.defaultValue
-  function filename(suffix) {
-    const chars = Array.from(safeTitle(name()).replace(/[\\/:*?"<>|]/g, '_'))
-    while (new TextEncoder().encode(chars.join('')).length > 235) chars.pop()
-    return chars.join('') + suffix + '.png'
+async function shareFile(image, { title, filename }) {
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+  const width = image.naturalWidth;
+  const height = image.naturalHeight;
+  const style = getComputedStyle(document.documentElement);
+  const heading = "42px " + style.getPropertyValue("--serif");
+  const credit = "Sonus Pictus: " + SITE_URL;
+  const detail = "24px " + style.fontFamily;
+  // Align visible ink. Mincho and Latin fonts have different side bearings.
+  function measure(value) {
+    const bounds = ctx.measureText(value);
+    const offset = bounds.actualBoundingBoxLeft ?? 0;
+    return { value, offset, width: offset + (bounds.actualBoundingBoxRight ?? bounds.width) };
   }
-  function saveImage(image, suffix) {
-    image.onclick = () => {
-      const link = document.createElement('a')
-      link.href = image.src
-      link.download = filename(suffix)
-      link.click()
+  ctx.textAlign = "left";
+  ctx.font = heading;
+  const lines = wrapTitle(ctx, title, width * .6).map(measure);
+  ctx.font = detail;
+  const label = measure(credit);
+  // Let the larger serif letters hang slightly left of the smaller credit.
+  const overhang = 2;
+  const left = Math.floor(width - 56 - Math.max(label.width + overhang, ...lines.map(line => line.width)));
+  const lineHeight = 58;
+  canvas.width = width;
+  canvas.height = height + 88 + lines.length * lineHeight;
+  ctx.drawImage(image, 0, 0);
+  // Keep even unusually tall glyphs entirely below the original artwork.
+  ctx.beginPath();
+  ctx.rect(0, height, width, canvas.height - height);
+  ctx.clip();
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, height, width, canvas.height - height);
+  ctx.textAlign = "left";
+  ctx.fillStyle = style.getPropertyValue("--ink");
+  ctx.font = heading;
+  lines.forEach((line, i) => ctx.fillText(line.value, left + line.offset, height + 66 + i * lineHeight));
+  ctx.fillStyle = "#696969";
+  ctx.font = detail;
+  ctx.fillText(credit, left + overhang + label.offset, canvas.height - 34);
+
+  const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+  if (!blob) throw new Error("PNG encoding failed");
+  return new File([blob], filename, { type: "image/png" });
+}
+
+// Native “Save image as…” may derive a UUID from the blob URL. A direct
+// activation can suggest a filename without intercepting the context menu.
+function namedSave(image) {
+  image.addEventListener("click", () => {
+    if (!image.dataset.namedSave || image.onclick) return; // Preserve the existing click handler.
+    const link = document.createElement("a");
+    link.href = image.src;
+    link.download = image.dataset.namedSave;
+    link.click();
+  });
+  image.addEventListener("keydown", event => {
+    if (event.key === "Enter" && image.dataset.namedSave) image.click();
+  });
+}
+
+export function setupSharing(art) {
+  const { text, LANGUAGE_CHANGE } = window.sonusPictusLanguage;
+  const dialog = document.querySelector("#share-dialog");
+  const preview = dialog.querySelector("#share-preview");
+  const status = dialog.querySelector("#preview-status");
+  const copyStatus = dialog.querySelector("#copy-status");
+  const manual = dialog.querySelector("#copy-manual");
+  const shareImage = dialog.querySelector("#share-image");
+  const shareStatus = dialog.querySelector("#share-status");
+  const xLink = dialog.querySelector("#share-x");
+
+  function updateDraft(title) {
+    const [open, close] = text("titleQuotes");
+    const quoted = title.startsWith(open) && title.endsWith(close) ? title : open + title + close;
+    manual.value = quoted + "\n" + POST;
+    xLink.href = "https://x.com/intent/tweet?text=" + encodeURIComponent(manual.value);
+  }
+
+  document.querySelector("#share").addEventListener("click", () => {
+    manual.hidden = true;
+    copyStatus.textContent = "";
+    dialog.showModal();
+    dialog.scrollTop = 0;
+  });
+  dialog.querySelector("#close-share").addEventListener("click", () => dialog.close());
+  // The backdrop and the dialog padding both target the dialog itself.
+  function onBackdrop(event) {
+    if (event.target !== dialog) return false;
+    const { left, right, top, bottom } = dialog.getBoundingClientRect();
+    return event.clientX < left || event.clientX >= right ||
+           event.clientY < top || event.clientY >= bottom;
+  }
+  let startedOutside = false;
+  dialog.addEventListener("pointerdown", event => {
+    startedOutside = onBackdrop(event);
+  });
+  dialog.addEventListener("click", event => {
+    if (startedOutside && onBackdrop(event)) dialog.close();
+    startedOutside = false;
+  });
+
+  // Site links stay independent of the artwork and its editable title.
+  const url = encodeURIComponent(SITE_URL);
+  document.querySelector("#site-x").href = "https://x.com/intent/tweet?text=" + encodeURIComponent(POST);
+  document.querySelector("#site-facebook").href = "https://www.facebook.com/sharer/sharer.php?u=" + url;
+  document.querySelector("#site-line").href = "https://social-plugins.line.me/lineit/share?url=" + url;
+  const siteURL = document.querySelector("#site-url");
+  siteURL.value = SITE_URL;
+  bindCopy("#copy-site", siteURL, document.querySelector("#site-status"));
+  bindCopy("#copy-link", manual, copyStatus);
+
+  function bindCopy(selector, field, feedback) {
+    let clearFeedback;
+    document.querySelector(selector).addEventListener("click", async () => {
+      clearTimeout(clearFeedback);
+      try {
+        await navigator.clipboard.writeText(field.value);
+        field.hidden = true;
+        feedback.textContent = text("copied");
+        clearFeedback = setTimeout(() => { feedback.textContent = ""; }, 2000);
+      } catch {
+        field.hidden = false;
+        field.focus();
+        field.select();
+        feedback.textContent = text("manualCopy");
+      }
+    });
+  }
+
+  let current;
+  let timer;
+  namedSave(art);
+  namedSave(preview);
+  function describeSave() {
+    for (const image of [art, preview]) {
+      image.dataset.namedSave = image === art ? current.title + ".png" : current.filename;
+      image.tabIndex = 0;
+      image.title = text("namedSave") + " " + image.dataset.namedSave;
+      image.setAttribute("aria-description", image.title);
     }
-    image.onkeydown = e => {
-      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); image.click() }
-    }
   }
-  saveImage(art, '')
-  saveImage(preview, '-share')
-  function update() {
-    input.parentElement.dataset.title = input.value
-    post.value = postText(name())
-    get('#x').href = 'https://x.com/intent/tweet?text=' + encodeURIComponent(post.value)
-    status.textContent = ''
+
+  function explain(error) {
+    return [error.name, error.message].filter(Boolean).join(": ") || String(error);
   }
-  function refresh() {
-    const edited = input.value !== input.defaultValue
-    input.defaultValue = safeTitle(title) || (original ? tr('無題|Untitled') : silenceLabel())
-    if (!edited) input.value = input.defaultValue
-    input.setAttribute('aria-label', tr('作品名を編集（拡張子を除く）|Edit the artwork title without the file extension'))
-    art.src = original || silenceImage()
-    art.alt = original ? tr('作品を保存|Save artwork') : silenceLabel()
-    preview.alt = tr('作品名入りの画像を保存|Save titled image')
-    update()
-  }
-  input.oninput = update
-  let beforeEdit
-  input.onfocus = () => { beforeEdit = input.value }
-  input.onblur = () => { input.value = name(); update() }
-  input.onkeydown = e => {
-    if (e.isComposing) return
-    if (e.key === 'Escape') input.value = beforeEdit
-    if (e.key === 'Escape' || e.key === 'Enter') input.blur()
-  }
-  document.addEventListener('languagechange', refresh)
-  refresh()
-  function release() {
-    generation++
-    if (previewURL) URL.revokeObjectURL(previewURL)
-    previewURL = file = undefined
-    preview.hidden = true
-    preview.removeAttribute('src')
-  }
-  get('#close').onclick = () => dialog.close()
-  dialog.onclose = release
-  get('#open-share').onclick = async () => {
-    const id = ++generation
-    get('#share').hidden = true
-    status.textContent = tr('画像を準備中…|Preparing image…')
-    dialog.showModal()
+
+  function enableSharing(file, request) {
+    const payload = { files: [file], text: manual.value };
     try {
-      const blob = await captioned(art, name(), SITE_URL)
-      if (generation !== id || !dialog.open) return
-      file = new File([blob], filename('-share'), {type:'image/png'})
-      previewURL = URL.createObjectURL(file)
-      preview.src = previewURL
-      preview.hidden = false
-      status.textContent = ''
-      get('#share').hidden = !(navigator.share && navigator.canShare?.({files:[file], text:post.value}))
-    } catch {
-      if (generation === id) status.textContent = tr('画像を準備できませんでした。|Could not prepare image.')
+      request.unsupported = !navigator.share || !navigator.canShare?.(payload);
+    } catch (error) {
+      shareStatus.textContent = explain(error);
+      return;
     }
+    if (request.unsupported) {
+      shareStatus.textContent = text("unsupported");
+      return;
+    }
+    shareImage.disabled = false;
+    shareImage.onclick = async () => {
+      shareStatus.textContent = "";
+      try {
+        await navigator.share(payload);
+      } catch (error) {
+        if (error.name !== "AbortError" && request === current) shareStatus.textContent = explain(error);
+      }
+    };
   }
-  get('#copy').onclick = async () => {
+
+  document.addEventListener(LANGUAGE_CHANGE, () => {
+    if (!current) return;
+    updateDraft(current.title);
+    describeSave();
+    if (current.unsupported) shareStatus.textContent = text("unsupported");
+  });
+
+  async function prepare(request) {
     try {
-      await navigator.clipboard.writeText(post.value)
-      status.textContent = tr('コピーしました。|Copied.')
-    } catch {
-      post.focus()
-      post.select()
-      status.textContent = tr('選択した投稿文をコピーしてください。|Copy the selected text.')
+      await art.decode();
+      if (request !== current) return;
+      const file = await shareFile(art, request);
+      if (request !== current) return;
+      preview.src = URL.createObjectURL(file);
+      await preview.decode();
+      if (request !== current) return;
+      preview.hidden = false;
+      status.textContent = "";
+      enableSharing(file, request);
+    } catch (error) {
+      if (request === current) status.textContent = text("shareError") + " " + explain(error);
     }
   }
-  get('#share').onclick = async () => {
-    try { await navigator.share({text:post.value, files:[file]}) }
-    catch (e) {
-      if (e.name !== 'AbortError') status.textContent = tr('画像を保存して投稿に添付してください。|Save and attach the image manually.')
-    }
-  }
-  return () => {
-    document.removeEventListener('languagechange', refresh)
-    release()
-    if (original) URL.revokeObjectURL(original)
-    panel.remove()
-  }
+
+  // Retain one derived PNG while the title and original are unchanged. Closing
+  // the dialog must not revoke a URL still used by the browser's save menu.
+  return function updateShare(title) {
+    if (current?.source === art.src && current.title === title) return;
+    current = { title, source: art.src, filename: captionFilename(title) };
+    updateDraft(current.title);
+    describeSave();
+    clearTimeout(timer);
+    if (preview.hasAttribute("src")) URL.revokeObjectURL(preview.src);
+    preview.removeAttribute("src");
+    preview.hidden = true;
+    shareImage.disabled = true;
+    shareImage.onclick = null;
+    shareStatus.textContent = "";
+    status.textContent = text("preparing");
+    timer = setTimeout(prepare, 120, current);
+  };
 }

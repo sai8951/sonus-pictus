@@ -1,208 +1,322 @@
-import {mountShare} from './share.js?v=gallery4'
-let clearResult
-import {describe} from './metrics.js'
-import {setup,show,cursor} from './plots.js'
-const $=id=>document.getElementById(id)
-const worker=new Worker('./worker.js',{type:'module'})
-let audio,buffer,source,start,time=0,mode,busy=true,recording,stop,history=[]
-let message=''
-import {tr} from './language.js'
-function status(s){
- message=s
- $('status').textContent=tr(s)
+import { begin } from "./engine.js";
+import { LocalizedError, readRecording } from "./audio.js";
+import { startMicrophone } from "./microphone.js";
+import { silenceImageUrl } from "./silence.js";
+import { setupSharing } from "./share.js";
+
+const { LANGUAGE_CHANGE, text } = window.sonusPictusLanguage;
+const fileInput = document.querySelector("#recording");
+const extensions = fileInput.accept.split(",").map(value => value.trim().toLowerCase());
+const choose = document.querySelector("#choose");
+const recordMic = document.querySelector("#record-mic");
+const micLabel = document.querySelector("#mic-label");
+const micTime = document.querySelector("#mic-time");
+const dropZone = document.querySelector("#drop-zone");
+const feedback = document.querySelector("#feedback");
+const status = document.querySelector("#status");
+const spinner = document.querySelector("#busy-indicator");
+const art = document.querySelector("#art");
+const galleryTitle = document.querySelector("#gallery-title");
+const sampleTitle = document.querySelector("#sample-title");
+const filename = document.querySelector("#filename");
+const artTitle = document.querySelector("#art-title");
+const details = document.querySelector("#art-details");
+const sampleSource = document.querySelector("#sample-source");
+const updateShare = setupSharing(art);
+
+// Match the heading row when the introduction wraps on narrow desktops.
+const heading = document.querySelector(".gallery-heading");
+const alignHeadings = new ResizeObserver(([entry]) => {
+  heading.style.setProperty("--lede-height", entry.contentRect.height + "px");
+});
+alignHeadings.observe(document.querySelector(".lede"));
+
+// Only move the site links. The guide can shift as instructions or status text wrap.
+const guide = document.querySelector(".recording-guide");
+const hint = document.querySelector(".gallery .save-hint");
+const caption = document.querySelector(".art-caption");
+const siteShare = document.querySelector(".site-share");
+const alignDividers = new ResizeObserver(() => {
+  const gap = guide.getBoundingClientRect().top - caption.getBoundingClientRect().bottom;
+  siteShare.style.setProperty("--guide-gap", gap + "px");
+});
+for (const block of document.querySelectorAll(".intro, .gallery-heading, .art-frame, .art-caption")) {
+  alignDividers.observe(block);
 }
-function refreshLabels(){
- if(recording) $('mic').textContent=tr('■　停止して結果を見る|■　Stop and view results')
- status(message)
+
+let imageUrl;
+let statusKey;
+let inputState = "idle";
+let micRequest;
+let micSession;
+let micClock;
+let micCancelTimer;
+const sampleAudio = new Audio("./assets/silence.wav");
+
+document.querySelector(".wordmark").addEventListener("click", (event) => {
+  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  if (inputState === "idle" || inputState === "requesting") return;
+  const key = inputState === "recording" ? "leaveMic" : "leaveProcessing";
+  if (!window.confirm(text(key))) event.preventDefault();
+});
+
+sampleSource.addEventListener("click", (event) => {
+  event.preventDefault();
+  if (sampleAudio.paused) {
+    void sampleAudio.play();
+  } else {
+    sampleAudio.pause();
+  }
+});
+
+sampleAudio.addEventListener("play", () => sampleSource.setAttribute("aria-pressed", "true"));
+sampleAudio.addEventListener("pause", () => sampleSource.setAttribute("aria-pressed", "false"));
+sampleAudio.addEventListener("ended", () => sampleSource.setAttribute("aria-pressed", "false"));
+
+function report(key, error = false) {
+  statusKey = key;
+  feedback.hidden = false;
+  feedback.classList.toggle("is-error", error);
+  status.textContent = text(key);
 }
-document.addEventListener('languagechange',refreshLabels)
-function lock(value){
- busy=value
- for(const id of ['pick','mic','batch','stream'])$(id).disabled=value
+
+function setMicLabel(key) {
+  micLabel.dataset.i18n = key;
+  micLabel.textContent = text(key);
 }
-function fail(e){
- console.error(e)
- stop?.(true)
- lock(false)
- status('エラー · '+e+'|Error · '+e)
+
+function setInputState(state) {
+  clearTimeout(micCancelTimer);
+  inputState = state;
+  fileInput.disabled = state !== "idle";
+  choose.setAttribute("aria-disabled", String(fileInput.disabled));
+  recordMic.disabled = state === "processing" || state === "stopping";
+  recordMic.dataset.active = String(state === "recording");
+  micTime.hidden = state !== "recording";
+
+  if (state === "requesting") {
+    // Keep the start label through a quick permission check and mic setup.
+    micCancelTimer = setTimeout(() => setMicLabel("cancelMic"), 500);
+  } else {
+    setMicLabel(state === "recording" || state === "stopping" ? "stopMic" : "startMic");
+  }
 }
-worker.onerror=e=>fail(e.message)
-worker.onmessage=({data:r})=>{
- if(r.error)return fail(r.error)
- if(r.values){
-   const pcm=buffer.getChannelData(0)
-   show(pcm,buffer.sampleRate,r.values)
-   if(!clearResult && pcm.every(x=>x===0)) clearResult=mountShare($('result'))
-   cursor(time)
-   history.push(describe(mode,r,buffer.duration))
-   $('metrics').textContent=history.join('\n\n')
-   $('controls').hidden=false
- }
- lock(false)
- status('')
+
+function updateMicTime(started) {
+  const seconds = Math.floor((performance.now() - started) / 1000);
+  micTime.dateTime = `PT${seconds}S`;
+  micTime.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
-function send(cmd,pcm){
- worker.postMessage({cmd,pcm,rate:buffer?.sampleRate??audio?.sampleRate})
+
+function resetMicrophone() {
+  clearInterval(micClock);
+  micRequest = undefined;
+  micSession = undefined;
+  setInputState("idle");
 }
-function analyze(kind){
- lock(true)
- mode=kind
- status('解析中…|Analyzing…')
- const x=buffer.getChannelData(0)
- if(kind==='Batch')send('batch',x)
- else{
-   send('begin')
-   for(let i=0;i<x.length;i+=4096)send('push',x.slice(i,i+4096))
-   send('end')
- }
+
+// Filename sanitization only. Encode separately when building the X draft URL.
+function safeTitle(value) {
+  let stem = value.normalize("NFC")
+    .replace(/[\p{Bidi_Control}\u200b\u2060\ufeff]/gu, "")
+    .replace(/[<>:"/\\|?*\p{Cc}\u2028\u2029]/gu, "_")
+    .trim()
+    .replace(/(?:\.png\s*)+$/iu, "")
+    .replace(/^[. ]+/u, "");
+  if (/^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³]) *(?:\.|$)/iu.test(stem)) stem = "_" + stem;
+
+  // Reserve four bytes for the fixed extension without splitting UTF-8 characters.
+  const bytes = new TextEncoder().encode(stem);
+  if (bytes.length > 251) stem = new TextDecoder().decode(bytes.subarray(0, 251), { stream: true });
+  return stem.replace(/[. ]+$/u, "").replace(/(?:\.png\s*)+$/iu, "").trim();
 }
-let animation
-function tick(){
- if(!source)return
- time=Math.min(buffer.duration,audio.currentTime-start)
- display()
- animation=requestAnimationFrame(tick)
+
+function syncName(commit = false) {
+  const title = safeTitle(artTitle.value) || artTitle.defaultValue;
+  if (commit) artTitle.value = title;
+  artTitle.parentElement.dataset.title = artTitle.value;
+  updateShare(title);
 }
-function display(){
- $('seek').value=time
- $('clock').value=time.toFixed(3)+' / '+buffer.duration.toFixed(2)+' s'
- cursor(time,true)
+
+let beforeEdit;
+artTitle.addEventListener("focus", () => { beforeEdit = artTitle.value; });
+artTitle.addEventListener("input", () => syncName());
+artTitle.addEventListener("blur", () => syncName(true));
+artTitle.addEventListener("keydown", (event) => {
+  if (event.isComposing || event.keyCode === 229) return;
+  if (event.key === "Escape") artTitle.value = beforeEdit;
+  if (event.key === "Enter" || event.key === "Escape") {
+    event.preventDefault();
+    artTitle.blur();
+  }
+});
+
+function setDefaultTitle(title, preserveEdit = false) {
+  const edited = preserveEdit && artTitle.value !== artTitle.defaultValue;
+  artTitle.defaultValue = safeTitle(title) || "Sonus Pictus";
+  if (!edited) artTitle.value = artTitle.defaultValue;
+  syncName(true);
 }
-function pause(){
- cancelAnimationFrame(animation)
- if(source){source.onended=null;source.stop();source=null}
- $('play').textContent='▶'
+
+function showImage(url, title, altKey, preserveEdit = false) {
+  const previousUrl = imageUrl;
+  imageUrl = url;
+  art.src = imageUrl;
+  art.dataset.i18nAlt = altKey;
+  art.alt = text(altKey);
+  galleryTitle.dataset.i18n = "generated";
+  galleryTitle.textContent = text("generated");
+  if (previousUrl) URL.revokeObjectURL(previousUrl);
+  sampleTitle.hidden = true;
+  hint.hidden = false;
+  sampleSource.hidden = true;
+  filename.hidden = false;
+  setDefaultTitle(title, preserveEdit);
+  details.hidden = false;
+  document.querySelector("#share").hidden = false;
 }
-function play(){
- if(time>=buffer.duration)time=0
- audio.resume()
- source=audio.createBufferSource()
- source.buffer=buffer
- source.connect(audio.destination)
- source.onended=()=>{source=null;time=buffer.duration;display();pause()}
- start=audio.currentTime-time
- source.start(0,time)
- $('play').textContent='Ⅱ'
- tick()
+
+function showSample() {
+  if (imageUrl) URL.revokeObjectURL(imageUrl);
+  imageUrl = silenceImageUrl(text("silentLabel"));
+  art.src = imageUrl;
+  art.dataset.i18nAlt = "sampleAlt";
+  art.alt = text("sampleAlt");
+  galleryTitle.dataset.i18n = "sample";
+  galleryTitle.textContent = text("sample");
+  sampleTitle.hidden = sampleSource.hidden = false;
+  hint.hidden = filename.hidden = details.hidden = document.querySelector("#share").hidden = true;
 }
-function seek(t){
- if(!buffer||$('controls').hidden)return
- const playing=source
- pause()
- time=Math.max(0,Math.min(t,buffer.duration))
- display()
- if(playing&&time<buffer.duration)play()
+
+function showSilence(preserveEdit = false) {
+  const label = text("silentLabel");
+  const url = silenceImageUrl(label);
+  showImage(url, label, "silentAlt", preserveEdit);
 }
-function begin(){
- pause()
- lock(true)
- audio??=new AudioContext()
- return audio.resume()
+
+function startAnalysis(rate) {
+  return begin(rate, (key) => {
+    if (inputState === "processing" || inputState === "stopping") report(key);
+  });
 }
-function resetResult(){
- clearResult?.()
- clearResult=undefined
+
+async function makeArtwork(file, fromMic = false) {
+  if (!file || fileInput.disabled) return;
+  // The picker only suggests formats. Enforce the same list for drops and manual selections.
+  if (!fromMic && !extensions.some(extension => file.name.toLowerCase().endsWith(extension))) {
+    report("unsupportedFormat", true);
+    return;
+  }
+  const title = fromMic ? null : (file.name.replace(/\.[^.]+$/u, "") || "Sonus Pictus");
+  setInputState("processing");
+  spinner.hidden = false;
+  report(fromMic ? "analyzing" : "readingAudio");
+  try {
+    const job = file.finish ? file : await readRecording(file, report, startAnalysis);
+    file = null;
+    const result = await job.finish();
+    if (result.silent) {
+      showSilence();
+      report("zeroReady");
+    } else if (result.png) {
+      const url = URL.createObjectURL(new Blob([result.png], { type: "image/png" }));
+      showImage(url, fromMic ? text("micName") : title, "generatedAlt");
+      artTitle.dataset.microphone = String(fromMic);
+      report("ready");
+    } else {
+      showSample();
+      report("analyzed");
+    }
+  } catch (error) {
+    console.error(error);
+    report(error instanceof LocalizedError ? error.key : "fileError", true);
+  } finally {
+    spinner.hidden = true;
+    setInputState("idle");
+  }
 }
-function info(name,channels,extra=''){
- resetResult()
- history=[]
- $('metrics').textContent=''
- $('name').textContent=name
- $('input').textContent='PCM · '+buffer.sampleRate+' Hz · '+channels+' ch · '+buffer.duration.toFixed(5)+' s\n'+extra
- $('info').hidden=false
- $('seek').max=buffer.duration
- time=0
- display()
+
+async function toggleMicrophone() {
+  if (inputState === "recording") {
+    setInputState("stopping");
+    report("micFinishing");
+    micSession.stop();
+    return;
+  }
+  if (inputState === "requesting") {
+    micRequest.abort();
+    resetMicrophone();
+    report("micCancelled");
+    return;
+  }
+  if (inputState !== "idle") return;
+
+  const request = new AbortController();
+  micRequest = request;
+  setInputState("requesting");
+  report("micPermission");
+  let recording;
+  try {
+    const session = await startMicrophone(request.signal, startAnalysis);
+    if (request.signal.aborted) return;
+    micSession = session;
+    const started = performance.now();
+    setInputState("recording");
+    report("micRecording");
+    updateMicTime(started);
+    micClock = setInterval(() => updateMicTime(started), 1000);
+    recording = await session.finished;
+    if (!request.signal.aborted && !recording?.finish && !recording?.size) {
+      throw new LocalizedError("micRecordingError");
+    }
+  } catch (error) {
+    if (!request.signal.aborted) {
+      console.error(error);
+      report(error instanceof LocalizedError ? error.key : "micRecordingError", true);
+    }
+  } finally {
+    if (micRequest === request) resetMicrophone();
+  }
+  if (!request.signal.aborted && (recording?.finish || recording?.size)) {
+    void makeArtwork(recording, true);
+  }
 }
-async function load(file){
- if(!file||busy)return
- try{
-   await begin()
-   status('デコード中…|Decoding…')
-   const bytes=await file.arrayBuffer()
-   const view=new DataView(bytes)
-   const wav=bytes.byteLength>=28&&view.getUint32(0)===0x52494646&&view.getUint32(8)===0x57415645&&view.getUint32(12)===0x666d7420
-   const rate=wav?view.getUint32(24,true):audio.sampleRate
-   const originalChannels=wav?view.getUint16(22,true):null
-   const decoded=await new OfflineAudioContext(1,1,rate).decodeAudioData(bytes)
-   const n=decoded.numberOfChannels
-   const channels=Array.from({length:n},(_,i)=>decoded.getChannelData(i))
-   buffer=audio.createBuffer(1,decoded.length,decoded.sampleRate)
-   const x=buffer.getChannelData(0)
-   for(let i=0;i<x.length;i++){
-     let sum=0
-     for(const c of channels)sum+=c[i]
-     x[i]=sum/n
-   }
-   $('controls').hidden=true
-   info(file.name,n,wav?'WAV fmt · '+rate+' Hz · '+originalChannels+' ch':'Original Hz / ch · ?')
-   analyze('Batch')
- }catch(e){fail(e)}
-}
-async function mic(){
- if(recording)return stop(false)
- let media
- try{
-   await begin()
-   media=await navigator.mediaDevices.getUserMedia({audio:{autoGainControl:false,noiseSuppression:false,echoCancellation:false}})
-   await audio.audioWorklet.addModule('./capture.js')
-   const track=media.getAudioTracks()[0], settings=track.getSettings()
-   const extra='MediaStreamTrack\n'+['sampleRate','channelCount','autoGainControl','noiseSuppression','echoCancellation'].map(k=>k+' = '+(settings[k]??'?')).join('\n')
-   const input=audio.createMediaStreamSource(media)
-   const node=new AudioWorkletNode(audio,'capture')
-   const chunks=[]
-   let length=0,channels=0
-   resetResult()
-   mode='Live Stream · 4096'
-   $('controls').hidden=$('info').hidden=true
-   worker.postMessage({cmd:'begin',rate:audio.sampleRate})
-   stop=abort=>{
-     recording=false
-     $('mic').disabled=true
-     track.stop()
-     if(abort){
-       node.port.onmessage=null
-       input.disconnect();node.disconnect()
-       stop=null
-     }else node.port.postMessage('stop')
-     refreshLabels()
-   }
-   track.onended=()=>stop?.(false)
-   node.port.onmessage=({data})=>{
-     if(typeof data==='number'){channels=data;return}
-     if(data){
-       chunks.push(data)
-       length+=data.length
-       send('push',data)
-       status('● '+(length/audio.sampleRate).toFixed(1)+' s')
-       return
-     }
-     input.disconnect();node.disconnect()
-     stop=null
-     if(!length)return fail('No PCM')
-     buffer=audio.createBuffer(1,length,audio.sampleRate)
-     let offset=0
-     for(const block of chunks){buffer.copyToChannel(block,0,offset);offset+=block.length}
-     info('Microphone',channels,extra)
-     status('解析中…|Analyzing…')
-     send('end')
-   }
-   input.connect(node).connect(audio.destination)
-   recording=true
-   $('mic').disabled=false
-   refreshLabels()
- }catch(e){media?.getTracks().forEach(t=>t.stop());fail(e)}
-}
-setup(seek)
-$('pick').onclick=()=>$('file').click()
-$('file').onchange=e=>{load(e.target.files[0]);e.target.value=''}
-$('drop').ondragover=e=>e.preventDefault()
-$('drop').ondrop=e=>{e.preventDefault();load(e.dataTransfer.files[0])}
-$('mic').onclick=mic
-$('batch').onclick=()=>analyze('Batch')
-$('stream').onclick=()=>analyze('Stream')
-$('play').onclick=()=>source?pause():play()
-$('seek').oninput=e=>seek(+e.target.value)
-lock(true)
-status('解析環境を準備中…|Loading analyzer…')
-send('ready')
+
+window.addEventListener("pagehide", () => {
+  if (!micRequest) return;
+  micRequest.abort();
+  resetMicrophone();
+  feedback.hidden = true;
+  statusKey = undefined;
+});
+
+document.addEventListener(LANGUAGE_CHANGE, () => {
+  if (statusKey) status.textContent = text(statusKey);
+  if (art.dataset.i18nAlt === "silentAlt") showSilence(true);
+  else if (art.dataset.i18nAlt === "sampleAlt") showSample();
+  else if (artTitle.dataset.microphone === "true") setDefaultTitle(text("micName"), true);
+});
+
+recordMic.addEventListener("click", () => void toggleMicrophone());
+fileInput.addEventListener("change", () => {
+  const file = fileInput.files[0];
+  fileInput.value = "";
+  void makeArtwork(file);
+});
+dropZone.addEventListener("dragover", (event) => {
+  event.preventDefault();
+  if (fileInput.disabled) return;
+  event.dataTransfer.dropEffect = "copy";
+  dropZone.classList.add("is-dragover");
+});
+dropZone.addEventListener("dragleave", (event) => {
+  if (!dropZone.contains(event.relatedTarget)) dropZone.classList.remove("is-dragover");
+});
+dropZone.addEventListener("drop", (event) => {
+  event.preventDefault();
+  dropZone.classList.remove("is-dragover");
+  void makeArtwork(event.dataTransfer.files[0]);
+});
+
+if (new URLSearchParams(location.search).get("preview") === "share") showSilence();
+else showSample();

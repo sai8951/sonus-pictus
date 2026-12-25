@@ -3,10 +3,10 @@ import { loadPyodide } from './runtime/pyodide.mjs'
 async function init() {
   const py = await loadPyodide({indexURL:new URL('./runtime/',location.href).href})
   await py.loadPackage('numpy')
-  const data = await (await fetch('./sonivestigia-0.1.0-py3-none-any.whl?rev=af952fc')).arrayBuffer()
+  const data = await (await fetch('./sonivestigia-0.2.0-py3-none-any.whl')).arrayBuffer()
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', data))
   if (Array.from(digest,x=>x.toString(16).padStart(2,'0')).join('') !==
-    '991f1b79b0a469343e31bfba6ad8a9425b708a1e8a24a2ffc31e3eb5d8fadca9') throw Error('Wheel SHA-256')
+    '5aa6bfe30236931f77bc50ca450e2d143384367265e91ffd96d00f6e825c79c8') throw Error('Wheel SHA-256')
   py.unpackArchive(data,'zip')
   py.runPython(`
 import numpy as np
