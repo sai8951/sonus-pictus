@@ -1,5 +1,7 @@
 # Sonus Pictus
 
+Part of the [Sonivestigia Project](https://sai8951.github.io/sonivestigia-project/).
+
 **Paint with sound.**
 
 Sonus Pictus is an experimental web application that aims to transform sound into painterly visual expressions, regardless of the type or number of sound sources.
